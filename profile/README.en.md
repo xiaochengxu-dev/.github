@@ -6,7 +6,7 @@ A small family of self-contained desktop-class apps — *匣* (xiá, "case") —
 
 One static codebase, three shapes: a PWA in the browser; a frameless, instant-on desktop app once installed into XShell, able to read and write local folders; and a localStorage fallback when opened over `file://`.
 
-<img src="./assets/xnote-dark.png" width="800" alt="XNote running in the browser (dark theme)">
+<img src="./assets/xshell-panel-dark.png" width="800" alt="The XShell panel: Install app, XShell test bench, XDrive, XNote and XPlayer, with the status bar reading “4 apps · 2 running” and XShell v0.3.0">
 
 ## The apps
 
@@ -18,6 +18,10 @@ One static codebase, three shapes: a PWA in the browser; a frameless, instant-on
 | XShell | [`XShell`](https://github.com/xiaochengxu-dev/XShell) | Rust | — | Windows host: remote PWAs + a cross-origin capability bridge + tray launcher |
 | XUI | [`ui`](https://github.com/xiaochengxu-dev/ui) | JavaScript | [ui.xiaochengxu.dev](https://ui.xiaochengxu.dev) | High-density desktop / web design system: 21 component families, 2 themes × 6 skins × 3 densities × 3 motion levels |
 | webhook | [`webhook`](https://github.com/xiaochengxu-dev/webhook) | Shell | [webhook.xiaochengxu.dev](https://webhook.xiaochengxu.dev) | push to main → gates + atomic swap + public self-check |
+
+Here is what the four installed apps actually look like (the same Markdown editor — in the browser and inside the shell it is one codebase):
+
+<img src="./assets/xnote-dark.png" width="640" alt="XNote running in the browser (dark theme)">
 
 ## The foundation: what XShell actually governs
 

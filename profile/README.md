@@ -6,7 +6,7 @@
 
 同一份静态代码三种形态：浏览器里是 PWA，装进 XShell 之后是能读写本地目录、无边框、离线秒开的桌面应用，`file://` 打开则自动降级到 localStorage 兜底。
 
-<img src="./assets/xnote-dark.png" width="800" alt="墨匣 XNote 在浏览器中运行（暗色主题）">
+<img src="./assets/xshell-panel-dark.png" width="800" alt="XShell 面板：安装应用、XShell 测试台、云匣 XDrive、墨匣 XNote、音匣 XPlayer，底部显示「4 个应用 · 2 运行中」与 XShell v0.3.0">
 
 ## 产品矩阵
 
@@ -18,6 +18,10 @@
 | XShell | [`XShell`](https://github.com/xiaochengxu-dev/XShell) | Rust | — | Windows 宿主：远程 PWA + 跨源能力桥 + 托盘启动器 |
 | XUI | [`ui`](https://github.com/xiaochengxu-dev/ui) | JavaScript | [ui.xiaochengxu.dev](https://ui.xiaochengxu.dev) | 高密度桌面 / Web UI 设计系统，21 类组件，双主题 × 6 皮肤 × 3 密度 × 3 动效 |
 | webhook | [`webhook`](https://github.com/xiaochengxu-dev/webhook) | Shell | [webhook.xiaochengxu.dev](https://webhook.xiaochengxu.dev) | push main → 门禁 + 原子替换 + 公网自校验 |
+
+壳里装的这四个应用，界面长这样（同一个 Markdown 编辑器，浏览器与壳内是同一份代码）：
+
+<img src="./assets/xnote-dark.png" width="640" alt="墨匣 XNote 在浏览器中运行（暗色主题）">
 
 ## 底座：XShell 在管什么
 
