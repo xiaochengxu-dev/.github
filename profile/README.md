@@ -10,12 +10,12 @@
 
 | 产品 | 仓库 | 主语言 | 线上 | 一句话 |
 | --- | --- | --- | --- | --- |
-| 墨匣 XNote | [`markdown-editor`](https://github.com/xiaochengxu-dev/markdown-editor) | JavaScript | [markdown.xiaozhai.dev](https://markdown.xiaozhai.dev) | 本地优先、无登录、零构建的 Markdown 编辑器 |
-| 云匣 XDrive | [`netdisk`](https://github.com/xiaochengxu-dev/netdisk) | Go + JavaScript | [netdisk.xiaozhai.dev](https://netdisk.xiaozhai.dev) | 个人网盘，Go 单二进制服务端（纯 stdlib）+ 类资源管理器前端，后端可接本地磁盘 / SeaweedFS / 腾讯云 COS |
+| 墨匣 XNote | [`markdown-editor`](https://github.com/xiaochengxu-dev/markdown-editor) | JavaScript | [markdown.xiaochengxu.dev](https://markdown.xiaochengxu.dev) | 本地优先、无登录、零构建的 Markdown 编辑器 |
+| 云匣 XDrive | [`netdisk`](https://github.com/xiaochengxu-dev/netdisk) | Go + JavaScript | [netdisk.xiaochengxu.dev](https://netdisk.xiaochengxu.dev) | 个人网盘，Go 单二进制服务端（纯 stdlib）+ 类资源管理器前端，后端可接本地磁盘 / SeaweedFS / 腾讯云 COS |
 | 音匣 XPlayer | [`music-player`](https://github.com/xiaochengxu-dev/music-player) | JavaScript | — | 带桌面歌词的音乐播放器，音源按 L1 内置 / L2 本地私有 / L3 远程三层治理 |
 | XShell | [`XShell`](https://github.com/xiaochengxu-dev/XShell) | Rust | — | Windows 宿主：远程 PWA + 跨源能力桥 + 托盘启动器 |
-| XUI | [`ui`](https://github.com/xiaochengxu-dev/ui) | JavaScript | [ui.xiaozhai.dev](https://ui.xiaozhai.dev) | 高密度桌面 / Web UI 设计系统，21 类组件，双主题 × 6 皮肤 × 3 密度 × 3 动效 |
-| webhook | [`webhook`](https://github.com/xiaochengxu-dev/webhook) | Shell | [webhook.xiaozhai.dev](https://webhook.xiaozhai.dev) | push main → 门禁 + 原子替换 + 公网自校验 |
+| XUI | [`ui`](https://github.com/xiaochengxu-dev/ui) | JavaScript | [ui.xiaochengxu.dev](https://ui.xiaochengxu.dev) | 高密度桌面 / Web UI 设计系统，21 类组件，双主题 × 6 皮肤 × 3 密度 × 3 动效 |
+| webhook | [`webhook`](https://github.com/xiaochengxu-dev/webhook) | Shell | [webhook.xiaochengxu.dev](https://webhook.xiaochengxu.dev) | push main → 门禁 + 原子替换 + 公网自校验 |
 
 ## 底座：XShell 在管什么
 
