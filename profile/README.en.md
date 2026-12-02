@@ -6,7 +6,7 @@ A small family of self-contained desktop-class apps — *匣* (xiá, "case") —
 
 One static codebase, three shapes: a PWA in the browser; a frameless, instant-on desktop app once installed into XShell, able to read and write local folders; and a localStorage fallback when opened over `file://`.
 
-<img src="./assets/xshell-panel-dark.png" width="800" alt="The XShell panel: Install app, XShell test bench, XDrive, XNote and XPlayer, with the status bar reading “4 apps · 2 running” and XShell v0.3.0">
+<img src="./assets/xshell-panel-dark.png" width="720" alt="The XShell panel: Install app, XShell test bench, XDrive, XNote and XPlayer, with the status bar reading “4 apps · 2 running” and XShell v0.3.0">
 
 ## The apps
 
