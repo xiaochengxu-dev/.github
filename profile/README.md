@@ -6,7 +6,7 @@
 
 同一份静态代码三种形态：浏览器里是 PWA，装进 XShell 之后是能读写本地目录、无边框、离线秒开的桌面应用，`file://` 打开则自动降级到 localStorage 兜底。
 
-<img src="./assets/xshell-panel-dark.png" width="720" alt="XShell 面板：安装应用、XShell 测试台、云匣 XDrive、墨匣 XNote、音匣 XPlayer，底部显示「4 个应用 · 2 运行中」与 XShell v0.3.0">
+<img src="./assets/xshell-panel-dark.png" width="720" alt="XShell 面板：标题栏与搜索框下，已安装 云匣 XDrive、墨匣 XNote、音匣 XPlayer 与 XShell 测试台">
 
 ## 产品矩阵
 
