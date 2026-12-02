@@ -1,5 +1,7 @@
 # xiaochengxu-dev
 
+<sub>**中文** · [English](./README.en.md)</sub>
+
 一组自成体系的「匣」应用，外加一个专门用来跑它们的 Windows 宿主。
 
 同一份静态代码三种形态：浏览器里是 PWA，装进 XShell 之后是能读写本地目录、无边框、离线秒开的桌面应用，`file://` 打开则自动降级到 localStorage 兜底。

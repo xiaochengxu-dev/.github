@@ -1,0 +1,23 @@
+name: 组织主页双语一致性
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  i18n:
+    name: 中英双语文案对齐
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 校验双语文案一致
+        run: node tools/check-i18n.mjs
