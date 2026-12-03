@@ -32,6 +32,13 @@
 5. **零外链、零 telemetry。** 不引 CDN、不用外部字体服务，XUI 与图标全部本地。
 6. **权限只申请用得到的。** manifest 的 `x_shell.permissions` 是上限，用户批准不能越界；明确不做的事（`net.proxy`、`sys.*`、本地包）保持不做，要翻案先写进设计文档。
 
+## 前端性能基线
+
+所有 `*.xiaochengxu.dev` 的前端都按 [`docs/webapp-baseline.md`](docs/webapp-baseline.md) 做：
+首屏静态化（HTML 里就有内容）、资源带 `?v=<build-id>`、四层缓存、SW 缓存优先 + 后台换新、
+build-id 自证与自动换版、部署时 gzip + br 预压缩、发布前后各有一组断言。
+参考实现：`www`（门户，最全）与 `markdown-editor`（PWA 最完整）。
+
 ## 文档是真源，不是事后补的说明
 
 根目录的 `AGENTS.md`（有的话）是入口，`docs/` 里的设计文档是唯一真源。实现偏离设计时，**回写那份文档的「实现偏差登记」章节**——这是这套项目里最容易被跳过、也最贵的一条。

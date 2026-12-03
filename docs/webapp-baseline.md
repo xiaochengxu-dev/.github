@@ -1,0 +1,136 @@
+# 前端性能基线（Web app）
+
+> 最后核对：2026-12-03。依据：`www`（门户，最新实践）、`markdown-editor`（PWA 实现最完整）、
+> 线上 9 个子域实测（`curl -I` + `docker logs`）。
+>
+> 适用于所有挂在 `*.xiaochengxu.dev` 的前端。**参考实现**：`www/web` 与 `markdown-editor`；
+> 两者不一致时以本文件为准，并回头把两边对齐。
+
+## 0. 三条原则
+
+1. **首屏不靠 JS 才有内容**——HTML 里就该有字，JS 只做交互。
+2. **同名资源永不改内容**——改了就必须换 URL（`?v=<build-id>`），否则缓存会一直给旧字节。
+3. **页面自证版本**——每个页面都能说出自己是哪次构建，发布后 60 秒内用户能自动换到新版。
+
+## 1. 首屏与静态化
+
+1. 列表 / 卡片 / 目录这类内容**在构建期就写进 HTML**，不要 `fetch(json)` 后拼 DOM。
+   收益：无 JS 也可见、可被爬虫收录、少一个 RTT、不会先闪一下空列表。
+   - 反例（已修）：www 首页曾用 `catalog.json` 渲染卡片。
+2. 首屏关键路径只有：1 个 HTML + 1 个 CSS + 1 个 JS（`defer` 或放 `</body>` 前）。
+   不引第三方字体/CDN/统计脚本。
+3. 明暗主题在 `<head>` 里用**内联同步脚本**读 `localStorage` 再设 `data-theme`，避免闪白/闪黑。
+4. 图片：非首屏一律 `loading="lazy"`，并写死 `width`/`height`（防 CLS）；首屏图别 lazy。
+
+## 2. 版本与缓存（必须成对）
+
+四层，缺一层就会出现"改了不生效"或"发布后还被旧缓存卡住"：
+
+| 资源 | 头 | 理由 |
+|---|---|---|
+| HTML | `Cache-Control: no-cache` | 页面必须每次校验，换版靠它读到新的 `<meta build-id>` |
+| `?v=<build-id>` 的资源 | `public, max-age=31536000, immutable` | URL 随 build 变，内容不可变，可以放心一年 |
+| 无版本号的 css/js/图片 | `public, max-age=604800` | 兜底，7 天 |
+| `/build.json` | `no-store` | 版本探针本身不能被缓存 |
+| `/sw.js` | `no-cache` + `Service-Worker-Allowed: /` | SW 必须可更新；`Service-Worker-Allowed` 要写在 `location` 里 |
+
+两条硬规矩：
+
+- **HTML 里所有静态资源都要带 `?v=<build-id>`**（占位符 `__BUILD_ID__` 由发布流水线替换）。
+  不带版本号就只能拿 7 天缓存，改样式后老用户看到的是旧的。
+- **`add_header` 一旦在某 `location` 出现，server 级整体不继承**。每个带 `add_header` 的 location
+  都要重复安全头（`X-Content-Type-Options` / `Referrer-Policy`），否则那类响应会静默丢头。
+
+## 3. Service Worker
+
+1. 每个 app 都要有 `sw.js`，放站点根（作用域 `/`），否则 Chrome 装不成 PWA、也没有离线。
+2. 缓存名必须含 build-id：`xcx-www-<build-id>`；`activate` 里删掉同前缀的旧缓存。
+3. 导航请求：**缓存优先 + 后台换新**，本版本首次打开才等网络（上限 ~4s）。
+   不要用网络优先——那等于每次打开都多一个往返，而新鲜度由 build-id 探针负责。
+4. 静态资源：带 `?v=` 的用**纯缓存优先**（同版本内字节不变，回源只能拿 304）；
+   不带版本号的资源不要预缓存。
+5. 预缓存只放"壳"（HTML、首屏 CSS/JS、manifest、favicon），用 `cache: "no-cache"` 做条件请求；
+   单个文件失败不要阻断安装。
+6. 跨域请求、`/build.json`、`/sw.js` **一律不拦**。前者交给网络，后两者是刷新机制本身。
+7. 离线兜底要给人看的页面（不是浏览器错误页）。
+8. 新 worker 接管后由页面监听 `controllerchange` 刷新；**首次安装不要刷**（会白闪一次）。
+
+## 4. 换版（build-id）
+
+三处必须一致，缺一不可：
+
+| 位置 | 谁写 |
+|---|---|
+| `<meta name="build-id" content="<id>">` | 发布流水线注入 |
+| `sw.js` 的 `const VERSION = "<id>";`（**行首、单独一行**） | 发布流水线 sed |
+| `/build.json` 的 `buildId` | 发布流水线生成 |
+
+页面侧：`assets/pwa.js` 每 60s + 回到前台 + bfcache 恢复时取 `/build.json` 比对 meta，
+不一致就刷新，并用 `localStorage` 记录"每个 build 只自动刷一次"防循环。
+**有未保存状态的应用必须先落盘再刷新**（参考 `markdown-editor` 的 `reloadSafely`）。
+
+## 5. 压缩
+
+1. 部署时预压缩 `.gz`（gzip -9）与 `.br`（brotli -11），运行时只做 `gzip_static` / `brotli_static` 命中。
+2. 部署机必须有 brotli CLI：**缺了要直接失败**，否则会静默退化成只有 gzip（实际发生过，持续了很久）。
+3. 验证要用 **<1024 B 的文件**当探针（如 `manifest.webmanifest`）：它小于 `gzip_min_length`，
+   只有静态压缩命中才会带 `Content-Encoding`；拿大文件测分不清静态命中和运行时压缩。
+
+## 6. 发布门禁与自检
+
+发布前（挡住"推上去就是坏的"）：
+
+- `node --check` 所有 JS（含 `sw.js`）
+- manifest / JSON 合法性
+- SW 预缓存清单里的文件都存在
+- 生成物与源一致（改了 `catalog.json` 必须重跑生成器）
+
+发布后（挡住"静默降级"）：
+
+- 页面 meta = `sw.js` VERSION = `build.json`
+- gzip 与 br 都命中
+- 四层缓存头逐条正确
+- 关键路径 200（含 `?v=` 的资源，别只测首页）
+
+## 7. 新 app 接入清单
+
+```bash
+APP=https://<app>.xiaochengxu.dev
+B=$(curl -sS "$APP/build.json" | python3 -c 'import json,sys;print(json.load(sys.stdin)["buildId"])')
+
+curl -sS  "$APP/" | grep -o 'name="build-id" content="[^"]*"'      # 有值且不是 __BUILD_ID__
+curl -sSI "$APP/"                       | grep -i cache-control      # no-cache
+curl -sSI "$APP/sw.js"                  | grep -iE 'cache-control|service-worker-allowed'
+curl -sS  "$APP/sw.js" | grep '^const VERSION'                     # 与本机 build.json 一致
+curl -sSI "$APP/build.json"             | grep -i cache-control      # no-store
+curl -sSI "$APP/assets/app.css?v=$B"    | grep -i cache-control      # immutable
+curl -sSI -H 'Accept-Encoding: br'   "$APP/manifest.webmanifest" | grep -i content-encoding  # br
+curl -sSI -H 'Accept-Encoding: gzip' "$APP/manifest.webmanifest" | grep -i content-encoding  # gzip
+```
+
+再加两项人工检查：**断网刷新**能打开上次页面或离线页；**禁用 JS** 打开仍能看到主要内容。
+
+## 8. 现状快照（2026-12-03，命令为准）
+
+| 站点 | SW | meta build-id | 首页资源带 `?v=` | 版本探针 | HTML no-cache | gzip | br |
+|---|---|---|---|---|---|---|---|
+| www | ✅ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
+| xshell-test | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ✅ |
+| markdown-editor | ✅ | ✅ | ❌ | `build.json` | ❌ | ✅ | ❌ |
+| music-player | ✅ | ✅ | ❌ | `build.json` | ❌ | ✅ | ✅ |
+| netdisk | ✅ | ✅ | ❌ | `build.json` | ❌ | ✅ | ❌ |
+| ui | ✅ | ❌ | ✅ | `.build-info`（非 build.json） | ✅ | ✅ | ❌ |
+| xshell（产品页） | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| plugins | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+
+结论（按优先级）：
+
+1. **br 缺的不是配置，是发布**：`brotli` CLI 已在 mf01，`precompress.py` 每次发布都会生成 `.br`，
+   重发一次即可。上线后按 §5.3 用 probe 验，别再靠"配置写了"。
+2. **`?v=` 只有 www 接了**。其它站点的 CSS/JS 仍是 7 天缓存 + 无版本号：SW 缓存名换了以后，
+   新 worker 的 `fetch()` 仍可能命中浏览器 HTTP 缓存里的旧字节。改样式/脚本的站点优先补这一条。
+3. **HTML 缺 `no-cache`** 的站点：有 SW 时被缓存优先策略顶着，但首次安装前仍可能被启发式缓存拖住换版。
+4. **ui 的版本探针是 `.build-info`**（`{commit,builtAt,build}`），不是 `build.json`；
+   如果要统一，改探针或换名字都行，但别两套并存。
+5. **xshell 产品页 / plugins 目录页**要不要 PWA（SW + build-id）是产品决定；
+   要"装进桌面"就按 §3 补，不做就接受"无离线、无自动换版"。
