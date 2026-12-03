@@ -21,7 +21,7 @@
      这类站点按 [`ops/decisions/0004`](../../ops/decisions/0004-static-apps-shell-managed-plugins.md)
      属「纯静态站点 + XShell 托管插件提供能力」：首屏写静态骨架，并明确说「需要在 XShell 中使用」，
      **不要为了「首屏有内容」去加后端或反代 `/api`**——那会把个人数据搬上共享主机。
-2. 首屏关键路径只有：1 个 HTML + 1 个 CSS + 1 个 JS（`defer` 或放 `</body>` 前）。
+2. 首屏关键路径只有：1 个 HTML + 1 个 CSS + ≤2 个 JS（业务脚本 + PWA 注册/换版脚本）。
    不引第三方字体/CDN/统计脚本。
 3. 明暗主题在 `<head>` 里用**内联同步脚本**读 `localStorage` 再设 `data-theme`，避免闪白/闪黑。
 4. 图片：非首屏一律 `loading="lazy"`，并写死 `width`/`height`（防 CLS）；首屏图别 lazy。
@@ -40,8 +40,10 @@
 
 两条硬规矩：
 
-- **HTML 里所有静态资源都要带 `?v=<build-id>`**（占位符 `__BUILD_ID__` 由发布流水线替换）。
-  不带版本号就只能拿 7 天缓存，改样式后老用户看到的是旧的。
+- **HTML 里所有本地静态资源都要带 `?v=<build-id>`**（占位符 `__BUILD_ID__` 由发布流水线替换），
+  **包括 favicon、apple-touch-icon、卡片图标、截图**。不带版本号就只能拿 7 天缓存，
+  改图标/样式后老用户看到的是旧的。
+  `www` 的流水线第 2 步已把这条做成门禁：任何 `src`/`href` 指向本地 `css/js/图片` 却没带 `?v=` 直接发布失败。
 - **`add_header` 一旦在某 `location` 出现，server 级整体不继承**。每个带 `add_header` 的 location
   都要重复安全头（`X-Content-Type-Options` / `Referrer-Policy`），否则那类响应会静默丢头。
 
