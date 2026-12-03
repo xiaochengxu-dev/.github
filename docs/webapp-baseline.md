@@ -17,6 +17,10 @@
 1. 列表 / 卡片 / 目录这类内容**在构建期就写进 HTML**，不要 `fetch(json)` 后拼 DOM。
    收益：无 JS 也可见、可被爬虫收录、少一个 RTT、不会先闪一下空列表。
    - 反例（已修）：www 首页曾用 `catalog.json` 渲染卡片。
+   - 例外：**依赖用户本机数据的内容**（如 `netdisk` 的自有文件列表）构建期拿不到，只能客户端渲染。
+     这类站点按 [`ops/decisions/0004`](../../ops/decisions/0004-static-apps-shell-managed-plugins.md)
+     属「纯静态站点 + XShell 托管插件提供能力」：首屏写静态骨架，并明确说「需要在 XShell 中使用」，
+     **不要为了「首屏有内容」去加后端或反代 `/api`**——那会把个人数据搬上共享主机。
 2. 首屏关键路径只有：1 个 HTML + 1 个 CSS + 1 个 JS（`defer` 或放 `</body>` 前）。
    不引第三方字体/CDN/统计脚本。
 3. 明暗主题在 `<head>` 里用**内联同步脚本**读 `localStorage` 再设 `data-theme`，避免闪白/闪黑。
@@ -134,3 +138,5 @@ curl -sSI -H 'Accept-Encoding: gzip' "$APP/manifest.webmanifest" | grep -i conte
    如果要统一，改探针或换名字都行，但别两套并存。
 5. **xshell 产品页 / plugins 目录页**要不要 PWA（SW + build-id）是产品决定；
    要"装进桌面"就按 §3 补，不做就接受"无离线、无自动换版"。
+6. **依赖插件的站点**（`netdisk` 等）对照本表前先读 §1 的例外：它们"首屏无内容"不是缺陷，
+   判据换成「静态骨架 + 使用前提说明 + 离线页」三条；拿门户站的标准去要求它们会推错方向。
