@@ -32,20 +32,24 @@
 
 | 资源 | 头 | 理由 |
 |---|---|---|
-| HTML | `Cache-Control: no-cache` | 页面必须每次校验，换版靠它读到新的 `<meta build-id>` |
+| HTML | `max-age=0, stale-while-revalidate=86400`（秒开优先） | **先画缓存里的旧页，后台再校验**；新鲜度由页面里的 build-id 探针兜底（见 §4）。代价是发布后第一次打开可能先闪一下上一版 |
 | `?v=<build-id>` 的资源 | `public, max-age=31536000, immutable` | URL 随 build 变，内容不可变，可以放心一年 |
 | 无版本号的 css/js/图片 | `public, max-age=604800` | 兜底，7 天 |
 | `/build.json` | `no-store` | 版本探针本身不能被缓存 |
 | `/sw.js` | `no-cache` + `Service-Worker-Allowed: /` | SW 必须可更新；`Service-Worker-Allowed` 要写在 `location` 里 |
 
 两条硬规矩：
-
 - **HTML 里所有本地静态资源都要带 `?v=<build-id>`**（占位符 `__BUILD_ID__` 由发布流水线替换），
   **包括 favicon、apple-touch-icon、卡片图标、截图**。不带版本号就只能拿 7 天缓存，
   改图标/样式后老用户看到的是旧的。
   `www` 的流水线第 2 步已把这条做成门禁：任何 `src`/`href` 指向本地 `css/js/图片` 却没带 `?v=` 直接发布失败。
 - **`add_header` 一旦在某 `location` 出现，server 级整体不继承**。每个带 `add_header` 的 location
   都要重复安全头（`X-Content-Type-Options` / `Referrer-Policy`），否则那类响应会静默丢头。
+
+为什么 HTML 允许 stale-while-revalidate：**秒开优先**。缓存里有就先画，后台再校验；
+"会不会一直看旧页"由 `/build.json`（`no-store`）+ 页面 `meta build-id` 的探针独立回答（见 §4），
+不靠 HTML 的缓存策略。旧浏览器不支持这个指令时会退化成"每次校验"，行为与 `no-cache` 等价，安全。
+代价只有一个：发布后第一次打开可能先闪一下上一版（约 100–300ms），随后由探针自动刷新。
 
 ## 3. Service Worker
 
@@ -105,7 +109,7 @@ APP=https://<app>.xiaochengxu.dev
 B=$(curl -sS "$APP/build.json" | python3 -c 'import json,sys;print(json.load(sys.stdin)["buildId"])')
 
 curl -sS  "$APP/" | grep -o 'name="build-id" content="[^"]*"'      # 有值且不是 __BUILD_ID__
-curl -sSI "$APP/"                       | grep -i cache-control      # no-cache
+curl -sSI "$APP/"                       | grep -i cache-control      # max-age=0, stale-while-revalidate=86400
 curl -sSI "$APP/sw.js"                  | grep -iE 'cache-control|service-worker-allowed'
 curl -sS  "$APP/sw.js" | grep '^const VERSION'                     # 与本机 build.json 一致
 curl -sSI "$APP/build.json"             | grep -i cache-control      # no-store
@@ -118,16 +122,16 @@ curl -sSI -H 'Accept-Encoding: gzip' "$APP/manifest.webmanifest" | grep -i conte
 
 ## 8. 现状快照（2026-12-03，命令为准）
 
-| 站点 | SW | meta build-id | 首页资源带 `?v=` | 版本探针 | HTML no-cache | gzip | br |
+| 站点 | SW | meta build-id | 首页资源带 `?v=` | 版本探针 | HTML 秒开（SWR） | gzip | br |
 |---|---|---|---|---|---|---|---|
 | www | ✅ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
 | xshell-test | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ✅ |
-| markdown-editor | ✅ | ✅ | ❌ | `build.json` | ❌ | ✅ | ❌ |
-| music-player | ✅ | ✅ | ❌ | `build.json` | ❌ | ✅ | ✅ |
-| netdisk | ✅ | ✅ | ❌ | `build.json` | ❌ | ✅ | ❌ |
+| markdown-editor | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ❌ |
+| music-player | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ✅ |
+| netdisk | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ❌ |
 | ui | ✅ | ❌ | ✅ | `.build-info`（非 build.json） | ✅ | ✅ | ❌ |
-| xshell（产品页） | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| plugins | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| xshell（产品页） | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
+| plugins | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
 
 结论（按优先级）：
 
@@ -135,10 +139,9 @@ curl -sSI -H 'Accept-Encoding: gzip' "$APP/manifest.webmanifest" | grep -i conte
    重发一次即可。上线后按 §5.3 用 probe 验，别再靠"配置写了"。
 2. **`?v=` 只有 www 接了**。其它站点的 CSS/JS 仍是 7 天缓存 + 无版本号：SW 缓存名换了以后，
    新 worker 的 `fetch()` 仍可能命中浏览器 HTTP 缓存里的旧字节。改样式/脚本的站点优先补这一条。
-3. **HTML 缺 `no-cache`** 的站点：有 SW 时被缓存优先策略顶着，但首次安装前仍可能被启发式缓存拖住换版。
-4. **ui 的版本探针是 `.build-info`**（`{commit,builtAt,build}`），不是 `build.json`；
+3. **ui 的版本探针是 `.build-info`**（`{commit,builtAt,build}`），不是 `build.json`；
    如果要统一，改探针或换名字都行，但别两套并存。
-5. **xshell 产品页 / plugins 目录页**要不要 PWA（SW + build-id）是产品决定；
+4. **xshell 产品页 / plugins 目录页**要不要 PWA（SW + build-id）是产品决定；
    要"装进桌面"就按 §3 补，不做就接受"无离线、无自动换版"。
-6. **依赖插件的站点**（`netdisk` 等）对照本表前先读 §1 的例外：它们"首屏无内容"不是缺陷，
+5. **依赖插件的站点**（`netdisk` 等）对照本表前先读 §1 的例外：它们"首屏无内容"不是缺陷，
    判据换成「静态骨架 + 使用前提说明 + 离线页」三条；拿门户站的标准去要求它们会推错方向。
