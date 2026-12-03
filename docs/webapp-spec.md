@@ -47,6 +47,11 @@
 [`ops/decisions/0004`](../../ops/decisions/0004-static-apps-shell-managed-plugins.md)
 的「纯静态站点 + XShell 托管插件提供能力」，**不要为了首屏有内容去加后端或反代 `/api`**。
 
+**另一类例外：应用型站点**（`music-player` 等）首屏 HTML 里几乎没有可读文本（实测 0KB，
+界面由 JS 渲染）。判据同样换成三条：**骨架能在 JS 就绪前画出来**（bootScreen/骨架屏）、
+**外壳可交互不等于内容就绪**（`data-ready` 与编辑器/列表就绪分开）、**有离线兜底**。
+不要拿门户站「禁用 JS 也能看到内容」的标准去要求它们。
+
 ## 2. 缓存与版本（四层，必须成对）
 
 | 编号 | 级别 | 规则 | 怎么验 |
@@ -187,6 +192,25 @@ no-offline: xshell-test
 node tools/webapp-audit.mjs            # 全部站点：PASS / FAIL / SKIP 矩阵 + 不符合项
 node tools/webapp-audit.mjs --strict   # P0 有 FAIL 就非零退出（可进 CI）
 ```
+
+### 10.1 首屏实测（2026-12-03，冷启动、真实网络）
+
+方法：本地起一个**同源反代**指向线上站，注一段 `PerformanceObserver` 采集
+FCP / LCP / CLS / 长任务，每次加载给资源加 cache-buster 保证是冷启动。
+所以这些数字**不含 DNS/TLS**（代理到上游的连接是预热的，真机首次访问再加约 200ms），
+用于**站间相对比较**，不是绝对用户感知。取样 2 次取中位。
+
+| 站点 | FCP | LCP | CLS | 长任务（>50ms 合计） |
+|---|---:|---:|---:|---:|
+| www | 40ms | 40ms | 0.000 | 0 |
+| music-player | 228ms | 820ms | 0.002 | 0 |
+| markdown-editor | 228ms | 588ms | 0.001 | **320ms / 4 个** |
+| netdisk | 340ms | 340ms | 0.000 | 0 |
+| ui | 152ms | 248ms | **0.026** | 0 |
+
+读法：`www` / `netdisk` 已经贴着「一个 RTT + 字节」的下限；`music-player` 的 LCP 来自列表首次渲染
+（应用型，符合形态）；**全站只有两处真的还能压**：
+`markdown-editor` 的 320ms 长任务（boot 期解析 15 个脚本）与 `ui` 的 0.026 布局位移。
 
 最后核对（2026-12-03 收尾）：**只剩 netdisk 一条 P2**（它的管道等远端仓库 push 后才能重发，见下）。
 
