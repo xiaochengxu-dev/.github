@@ -33,10 +33,14 @@
 
 | 编号 | 级别 | 规则 | 怎么验 |
 |---|---|---|---|
-| WEB-01 | P0 | 列表 / 卡片 / 目录在**构建期**写进 HTML，不 `fetch(json)` 后拼 DOM | MANUAL：`curl -s $APP/ \| grep -c 'class="card"'` 有内容；或禁用 JS 打开 |
-| WEB-02 | P1 | 关键路径 = 1 HTML + 1 CSS + ≤2 JS（业务 + PWA 注册） | 自动：数 `<link rel=stylesheet>` 与同源 `<script src>` |
+| WEB-01 | P0 | 列表 / 卡片 / 目录在**构建期**写进 HTML，不 `fetch(json)` 后拼 DOM | MANUAL：`curl -s $APP/` 直接能看到条目（不是空容器）；或禁用 JS 打开 |
+| WEB-02 | P2 | 首屏阻塞请求 ≤8（所有 `<link rel=stylesheet>` + 未加 `defer/async` 的 JS） | 自动：数一遍并报数；超了就把设计系统 CSS 在部署时合并 |
 | WEB-03 | P1 | 明暗主题在 `<head>` 内联同步脚本读 `localStorage`，防闪白 | MANUAL：看首屏有无主题闪烁（或 grep `localStorage` 在 head 内联） |
 | WEB-04 | P2 | 非首屏图 `loading="lazy"` + 写死 `width`/`height`（防 CLS） | 自动：统计缺 `width`/`height` 的 `<img>` |
+
+> WEB-02 为什么是 ≤8 而不是「1 个 CSS」：`markdown-editor` / `netdisk` / `ui` 这类应用引用的是 XUI
+> 设计系统的 6~9 个小 CSS（tokens/reset/motion/layout/components/responsive），HTTP/2 下同连接多路复用，
+> 拆开是当前约定。真超过 8 个才当成问题——补法是**部署时合并**，不是改运行时。
 
 **例外（必须遵守，不是豁免）**：依赖用户本机数据的内容（如 `netdisk` 的自有文件列表）构建期拿不到，
 判据换成「静态骨架 + 一句使用前提说明 + 离线页」三条。这类站点属
@@ -54,9 +58,9 @@
 | WEB-15 | P1 | 无版本号资源仍有 7 天兜底（`max-age=604800`） | 自动：剥掉 `?v=` 再请求一次 |
 | WEB-16 | P0 | 所有响应带 `X-Content-Type-Options: nosniff` + `Referrer-Policy` | 自动：抽查 HTML / build.json / 资源三类 |
 | WEB-17 | P1 | 错误响应（404）也必须带显式 `Cache-Control`，不能裸奔 | 自动：请求不存在路径，看有没有该头 |
-| WEB-18 | P1 | `manifest.webmanifest` = `no-cache` + `application/manifest+json` | 自动 |
+| WEB-18 | P1 | `manifest.webmanifest` = `no-cache` + `application/manifest+json` | 自动（没有 manifest 的站点判 SKIP） |
 | WEB-19 | P1 | HTML 里**所有**本地资源都带 `?v=`，不只 css/js（favicon、apple-touch-icon、卡片图标、截图） | 自动：扫 `src`/`href` 全量，列出缺版本号的 |
-| WEB-50 | P2 | `manifest.webmanifest` 的 `icons[].src` / `screenshots[].src` 也带 `?v=`（否则已装桌面的图标最多旧 7 天） | 自动：解析 manifest JSON |
+| WEB-50 | P2 | `manifest.webmanifest` 的 `icons[].src` / `screenshots[].src` 也带 `?v=`（否则已装桌面的图标最多旧 7 天） | 自动：解析 manifest JSON（没有 manifest 判 SKIP） |
 
 两条硬规矩：
 
@@ -69,9 +73,9 @@
 
 | 编号 | 级别 | 规则 | 怎么验 |
 |---|---|---|---|
-| WEB-21 | P0 | `sw.js` 在站点根（作用域 `/`），首行附近有 `const VERSION = "...";` 独立一行 | 自动：200 + grep 该行 |
+| WEB-21 | P0 | `sw.js` 在站点根（作用域 `/`），且有一行 `const VERSION = "...";`（**行首、行尾就结束**，同一行不许带注释） | 自动：200 + 整行匹配 |
 | WEB-22 | P0 | 缓存名含 build-id，`activate` 删同前缀旧缓存 | 自动（启发式 grep `CACHE` 名引用 `VERSION`）+ MANUAL 看 activate |
-| WEB-23 | P0 | **不拦** `/build.json` 与 `/sw.js`（否则换版机制自己失效） | 自动：grep 两处早退 |
+| WEB-23 | P0 | **不拦** `/build.json`（版本探针被 SW 缓存住 = 永不换版）。SW 脚本自身的更新请求浏览器本来就不经过 SW，无需处理 | 自动：看 `pathname` 判断里有没有放行 |
 | WEB-24 | P0 | 导航 = 缓存优先 + 后台换新（首次打开才等网络，上限 ~4s）；**不要网络优先** | MANUAL：读 `handleNavigate` |
 | WEB-25 | P1 | 离线兜底要有给人看的页面（不是浏览器错误页） | 自动（grep `offline`）+ MANUAL 断网刷新 |
 
@@ -119,13 +123,24 @@
 
 ## 7. 新站接入清单
 
-```bash
-# 1) 复制一个参考站（www 的 sitemap/manifest/SW 结构，或 markdown-editor 的 PWA 全套）
-# 2) 强制自查：P0 必须全绿
-node tools/webapp-audit.mjs --site <名字> --strict
-```
+按顺序做，每步都对应上面的编号：
 
-外加两项人工（自动化替不了）：**断网刷新**能打开上次页面或离线页；**禁用 JS** 打开仍能看到主要内容。
+1. **页面**：静态多页或单页都行，但首屏内容写进 HTML（`WEB-01`）；`<head>` 里有主题内联脚本（`WEB-03`）；
+   本地资源写 `?v=__BUILD_ID__`（`WEB-19`，`www` 手写、其余站点由注入器自动补）。
+2. **PWA**（要装进桌面就必须）：`manifest.webmanifest`（icons 192/512 + maskable，带 `?v=`）、
+   根作用域 `sw.js`（`const VERSION = "__BUILD_ID__";` 独立一行、缓存优先导航、放行 `/build.json`、
+   离线兜底）、`assets/pwa.js`（注册 SW + 轮询 `/build.json` 自动换版）。
+3. **流水线**：`webhook/config/projects.json` 注册 + `projects/<名字>.sh`；至少包含
+   同步 → 门禁（`node --check`、manifest 合法、生成物与源一致）→ 注入 build-id → 预压缩 →
+   rsync → `assert_static_delivery`（`WEB-51/52`）。
+4. **nginx**：在 `ops/servers/hk/nginx/xiaochengxu-static.conf` 加一个 server 块（四层缓存 + 安全头，
+   照抄相邻站点），回填 `ops/inventory/nginx.md` 的 sha256 与体积，push `ops` 自动下发。
+5. **验收**：`node tools/webapp-audit.mjs --site <名字> --strict` 必须退出 0；
+   再做两项人工——**断网刷新**能打开上次页面或离线页、**禁用 JS** 打开仍能看到主要内容。
+
+```bash
+node tools/webapp-audit.mjs --site <名字> --strict   # P0 有任何 FAIL 就非零退出
+```
 
 ## 8. 症状 → 规则（优化参考）
 
@@ -135,7 +150,8 @@ node tools/webapp-audit.mjs --site <名字> --strict
 | 发布后要手动 F5 才生效 | WEB-41 / WEB-23 | meta 没注入、SW 拦了 build.json、三处版本不一致 |
 | 首屏空白一下才出内容 | WEB-01 | 内容靠 `fetch` 渲染；改成构建期生成 |
 | 打开要等、白屏久 | WEB-11 | HTML 没有显式缓存策略（启发式缓存最坏：又慢又旧）；或首屏资源过多（WEB-02） |
-| 桌面图标/分享缩略图不更新 | WEB-19 / WEB-50 | HTML 里的 link 版本化了，但 manifest / og:image 还是裸 URL |
+| 桌面图标不更新 | WEB-50 | 图标文件没带 `?v=`，已装桌面按旧 URL 拿旧图（7 天） |
+| 分享缩略图不更新 | —（有意为之） | `og:image` **故意不版本化**（爬虫按 URL 缓存）；真要换缩略图就换文件名 |
 | 断网打开是浏览器错误页 | WEB-25 | 没有离线兜底或没有预缓存壳 |
 | 流量异常、首包没压缩 | WEB-31 / WEB-32 | 部署机缺 brotli、或 `precompress` 被跳过 |
 | 404 之后一直 404（部署完还进不去） | WEB-17 | 错误响应没显式缓存头，被浏览器/中间层缓存住 |
@@ -164,12 +180,19 @@ node tools/webapp-audit.mjs            # 全部站点：PASS / FAIL / SKIP 矩�
 node tools/webapp-audit.mjs --strict   # P0 有 FAIL 就非零退出（可进 CI）
 ```
 
-最后核对（2026-12-03 收工后）：**8 个站点 P0 全绿**，剩 6 项 P2，都是已知、有主的：
+最后核对（2026-12-03 收工后）：**8 个站点 P0 全绿**，剩 6 条 P2 不符合（5 站 manifest 图标 + markdown-editor 首屏 CSS）。
+
+**审计器能查到的（就是上面那 6 条）：**
 
 | 缺口 | 规则 | 影响 | 补法 |
 |---|---|---|---|
 | `manifest.webmanifest` 的图标未版本化（5 站） | WEB-50 | 改图标后**已装桌面**的图标最多旧 7 天（新装无影响） | 注入器支持 `.webmanifest` 占位符替换，跨全站一次做 |
 | `markdown-editor` 首屏 10 个阻塞 CSS | WEB-02 | 首屏多几个往返（HTTP/2 下影响小） | 部署时把 `vendor/xui/css/*` 合并成一个；别改运行时 |
+
+**审计器查不到的（属发布门禁，得靠人推）：**
+
+| 缺口 | 规则 | 影响 | 补法 |
+|---|---|---|---|
 | `www` 的 `sitemap.xml` `lastmod` 写死、新 app 不进 sitemap | — | 收录信号失真 | `gen-app-pages.py` 生成 + 发布第 2 步门禁 |
 | `www.sh` 第 5 步自校验路径写死四条 | WEB-52 | 新 app 的详情页可达性没人验 | 从 `catalog.json` 生成路径列表 |
 | 页面是否带 `pwa.js` / `meta` 只靠人记 | WEB-41 | 新页面静默不换版 | 并进发布第 2 步门禁 |
