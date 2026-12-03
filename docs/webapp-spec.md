@@ -188,22 +188,19 @@ node tools/webapp-audit.mjs            # 全部站点：PASS / FAIL / SKIP 矩�
 node tools/webapp-audit.mjs --strict   # P0 有 FAIL 就非零退出（可进 CI）
 ```
 
-最后核对（2026-12-03 收工后）：**8 个站点 P0 全绿**，剩 6 条 P2 不符合（5 站 manifest 图标 + markdown-editor 首屏 CSS）。
-
-**审计器能查到的（就是上面那 6 条）：**
+最后核对（2026-12-03 收尾）：**只剩 netdisk 一条 P2**（它的管道等远端仓库 push 后才能重发，见下）。
 
 | 缺口 | 规则 | 影响 | 补法 |
 |---|---|---|---|
-| `manifest.webmanifest` 的图标未版本化（5 站） | WEB-50 | 改图标后**已装桌面**的图标最多旧 7 天（新装无影响） | 注入器支持 `.webmanifest` 占位符替换，跨全站一次做 |
-| `markdown-editor` 首屏 10 个阻塞 CSS | WEB-02 | 首屏多几个往返（HTTP/2 下影响小） | 部署时把 `vendor/xui/css/*` 合并成一个；别改运行时 |
+| `netdisk` 的 manifest 图标未版本化 | WEB-50 | 改图标后已装桌面的图标最多旧 7 天 | 注入器已支持（`inject-build-id.sh` 直接改 manifest JSON），等它下次成功发布自动带上 |
 
-**审计器查不到的（属发布门禁，得靠人推）：**
+当天已经处理掉的（留作清单，不再计入）：
 
-| 缺口 | 规则 | 影响 | 补法 |
-|---|---|---|---|
-| `www` 的 `sitemap.xml` `lastmod` 写死、新 app 不进 sitemap | — | 收录信号失真 | `gen-app-pages.py` 生成 + 发布第 2 步门禁 |
-| `www.sh` 第 5 步自校验路径写死四条 | WEB-52 | 新 app 的详情页可达性没人验 | 从 `catalog.json` 生成路径列表 |
-| 页面是否带 `pwa.js` / `meta` 只靠人记 | WEB-41 | 新页面静默不换版 | 并进发布第 2 步门禁 |
+- `markdown-editor` 首屏 10 个阻塞 CSS → **部署期合并成 1 个**（`WEB-02` 现在 PASS）。
+- 错误响应缺 `Cache-Control`（`WEB-17`）、ui 的 `/sw.js` 吃 7 天缓存（`WEB-14`）、
+  ui 的版本常量写法（`WEB-21`）、`build.json` 缺 `repo`（`WEB-44`）：都已修。
+- `www` 的 sitemap 写死、自校验路径写死、页面漏 `pwa.js` 靠人记：sitemap 改成生成物，
+  第 2 步门禁覆盖 sitemap 一致性与每页 `pwa.js`/`meta`，第 5 步路径从 `catalog.json` 推导。
 
 > 2026-12-03 当天已经修掉的三项（留作教训，不再计入）：错误响应缺 `Cache-Control`（`WEB-17`，
 > nginx 少 `always`）、ui 的 `/sw.js` 吃了 7 天缓存（`WEB-14`）、ui 的版本常量写法与全站不一致（`WEB-21`）。
@@ -225,3 +222,12 @@ node tools/webapp-audit.mjs --strict   # P0 有 FAIL 就非零退出（可进 CI
    线上版本读不出来）。
 7. 断言失败时先看**是不是断言本身错了**：2026-12-03 一天里的「发布失败」有两次是断言误判
    （管道 SIGPIPE、build.json 传了 7 位 sha）。报错信息要带「实际看到的值」，否则下一个人只能猜。
+8. **合并资源只在部署期做，且 CSS 与 JS 的风险不是一个量级**（`webhook/projects/lib/bundle_assets.py`）：
+   - **CSS 可以放心合**：没有执行语义，只影响解析基准。合并器会先查 `@import` 与相对 `url()`，
+     遇到就不合（换解析基准会静默丢图），`media="print"` 也不参与。
+   - **JS 合并会改变「多个 `<script>` 之间的事件循环边界」**。实测 `music-player` 把 29 个脚本并成
+     1 个后，页面**静默空白且没有任何报错**：`js/vue-app.js` 依赖 `js/store/bridge.js` 之后的微任务
+     先跑完，合并后 Vue 在 store 初始化之前挂载。二分定位后，流水线把边界写成
+     `--js-stop-at js/store/bridge.js`，并断言「每页 ≤6 个 `<script src>`」防止悄悄退回。
+   - 结论：**JS 合并必须逐站验证（本地起服务看首页 + 线上截图），并且把边界写进流水线并说明原因**；
+     验证不了的站点就别合（`netdisk` 登录后行为要连后端，因而只合了 CSS）。
