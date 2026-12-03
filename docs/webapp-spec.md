@@ -93,6 +93,12 @@
 | `sw.js` 的 `const VERSION = "<id>";`（行首、单独一行） | 发布流水线 sed |
 | `/build.json` 的 `buildId` | 发布流水线生成 |
 
+| 编号 | 级别 | 规则 | 怎么验 |
+|---|---|---|---|
+| WEB-41 | P0 | 上面三处必须相等，且页面 meta 不是 `__BUILD_ID__` 占位符 | 自动：拉页面 + build.json + sw.js 比对 |
+| WEB-43 | P0 | 旧的 `/.build-info` 端点必须已下线（任何站点出现都算失败） | 自动：请求它，期望 404 |
+| WEB-44 | P0 | `/build.json` 五个字段：`buildId` / `commit`(40 位) / `commitShort`(7 位) / `builtAt` / `repo` | 自动 |
+
 `/build.json` 字段固定为 `buildId / commit(40 位) / commitShort(7 位) / builtAt(UTC) / repo`，
 **全站一套**（`WEB-44`）。旧的 `/.build-info` 端点已废弃，任何站点出现它都算失败（`WEB-43`）。
 
