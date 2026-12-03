@@ -48,4 +48,4 @@ Conventional Commits 前缀，与现有历史一致：`feat:` / `fix:` / `perf:`
 
 浏览器里打开 `host-check.html?mock=xshell&perms=all` 会装一个与真壳同形状的 `window.__XSHELL__`，数据落 localStorage——同一条代码路径，适合开发与截图。真壳验收记录写在各仓库 `docs/验收记录.md`。
 
-`netdisk` 一键本地联调：`pwsh tools/dev.ps1`（seed 数据 + 后端 8791 + 静态 8787，自动把 `/api` 反代过去）。
+`netdisk` 一键本地联调：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/dev.ps1`（seed 数据 + 后端 8791 + 静态 8787，自动把 `/api` 反代过去）。
