@@ -37,7 +37,7 @@
 | WEB-02 | P2 | 首屏阻塞请求 ≤8（所有 `<link rel=stylesheet>` + 未加 `defer/async` 的 JS） | 自动：数一遍并报数；超了就把设计系统 CSS 在部署时合并 |
 | WEB-03 | P1 | 明暗主题在 `<head>` 内联同步脚本读 `localStorage`，防闪白 | MANUAL：看首屏有无主题闪烁（或 grep `localStorage` 在 head 内联） |
 | WEB-04 | P2 | 非首屏图 `loading="lazy"` + 写死 `width`/`height`（防 CLS） | 自动：统计缺 `width`/`height` 的 `<img>` |
-| WEB-05 | P0 | **门户三站**（`www` / `plugins` / `xshell-web`）共用同一套设计 token：CSS 的 `:root` 变量与 `.wrap` 宽度必须逐字相同 | 自动：审计器取三站首个 stylesheet 比对（`node tools/webapp-audit.mjs`） |
+| WEB-05 | P0 | **门户三站**（`www` / `plugins` / `xshell-web`）共用同一套外壳：CSS 的 `:root` 变量与 `.wrap` 宽度逐字相同，**导航条目文字与顺序、页脚版权与链接文字一致** | 自动：审计器取三站首个 stylesheet + 首页 `<nav class="nav">` / `<footer>` 比对（`node tools/webapp-audit.mjs`） |
 
 > WEB-02 为什么是 ≤8 而不是「1 个 CSS」：`markdown-editor` / `netdisk` / `ui` 这类应用引用的是 XUI
 > 设计系统的 6~9 个小 CSS（tokens/reset/motion/layout/components/responsive），HTTP/2 下同连接多路复用，
@@ -47,7 +47,8 @@
 > 门户三站没有共享文件、三仓各存一份 CSS，全靠「复制过去再手改」，所以只能用断言盯住。
 > 2026-12-03 的 xshell portal 就是这么漂的：容器 1040 而不是 1120、没有明暗主题、另一套卡片语言——
 > 审计 21 条全绿，但用户从一个站切到另一个站像换了个产品。改 **token、容器宽度、hero 间距、明暗主题、
-> 页脚粘底** 这五处，三站必须同一次一起改；**品牌标（图标与 wordmark）不在此列**，各站可以有自己的一行。
+> 页脚粘底、导航与页脚的文字/链接** 这些，三站必须同一次一起改；**品牌标（图标与 wordmark）不在此列**，
+> 各站可以有自己的一行。
 
 **例外（必须遵守，不是豁免）**：依赖用户本机数据的内容（如 `netdisk` 的自有文件列表）构建期拿不到，
 判据换成「静态骨架 + 一句使用前提说明 + 离线页」三条。这类站点属
