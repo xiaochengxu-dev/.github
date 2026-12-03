@@ -47,6 +47,10 @@ node tools/webapp-audit.mjs --strict   # P0 有 FAIL 就非零退出（可进 CI
 （`inject-build-id.sh` 注入版本、`precompress.py` 预压缩、`common.sh` 的统一断言），
 两边对不上会直接发布失败。参考实现：`www`（门户，最全）与 `markdown-editor`（PWA 最完整）。
 
+**门户三站（`www` / `plugins` / `xshell-web`）共用一套外壳**：设计 token、`.wrap` 宽度、顶栏条目文字与顺序、
+页脚版权与链接——规则 `WEB-05`。三仓各存一份 CSS / HTML（没有共享文件），所以改其中任何一样，
+**三个仓必须同一次一起改**；www 的详情页是生成物，还要改 `tools/gen-app-pages.py` 模板并重跑生成器。
+
 ## 文档是真源，不是事后补的说明
 
 根目录的 `AGENTS.md`（有的话）是入口，`docs/` 里的设计文档是唯一真源。实现偏离设计时，**回写那份文档的「实现偏差登记」章节**——这是这套项目里最容易被跳过、也最贵的一条。
