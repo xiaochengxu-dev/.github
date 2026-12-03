@@ -32,12 +32,20 @@
 5. **零外链、零 telemetry。** 不引 CDN、不用外部字体服务，XUI 与图标全部本地。
 6. **权限只申请用得到的。** manifest 的 `x_shell.permissions` 是上限，用户批准不能越界；明确不做的事（`net.proxy`、`sys.*`、本地包）保持不做，要翻案先写进设计文档。
 
-## 前端性能基线
+## 前端规范（WEB-xx）
 
-所有 `*.xiaochengxu.dev` 的前端都按 [`docs/webapp-baseline.md`](docs/webapp-baseline.md) 做：
-首屏静态化（HTML 里就有内容）、资源带 `?v=<build-id>`、四层缓存、SW 缓存优先 + 后台换新、
-build-id 自证与自动换版、部署时 gzip + br 预压缩、发布前后各有一组断言。
-参考实现：`www`（门户，最全）与 `markdown-editor`（PWA 最完整）。
+所有 `*.xiaochengxu.dev` 的前端都按 [`docs/webapp-spec.md`](docs/webapp-spec.md) 做。规范是**可执行的**：
+每条规则有编号（`WEB-01`…`WEB-53`）与级别（P0/P1/P2），能用 HTTP 判定的都由根仓的执行器检查：
+
+```powershell
+node tools/webapp-audit.mjs            # 全部站点：PASS / FAIL / SKIP 矩阵 + 不符合项
+node tools/webapp-audit.mjs --strict   # P0 有 FAIL 就非零退出（可进 CI）
+```
+
+三种用法：**查现有站**（跑审计）、**约束新站**（按规范 §7 接入，`--strict` 全绿才算完成）、
+**优化参考**（规范 §8「症状 → 规则」）。发布侧的强制点在 `webhook/projects/lib/`
+（`inject-build-id.sh` 注入版本、`precompress.py` 预压缩、`common.sh` 的统一断言），
+两边对不上会直接发布失败。参考实现：`www`（门户，最全）与 `markdown-editor`（PWA 最完整）。
 
 ## 文档是真源，不是事后补的说明
 

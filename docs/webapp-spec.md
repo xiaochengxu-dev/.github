@@ -1,0 +1,196 @@
+# 前端规范（WEB）
+
+> 最后核对：2026-12-03。执行器：`node tools/webapp-audit.mjs`（根仓）。规则编号 `WEB-xx`
+> 在提交信息、评审意见、待办里直接引用——说「WEB-17 没过」比说「404 缓存头没生效」少一轮解释。
+>
+> 适用范围：所有挂在 `*.xiaochengxu.dev` 的静态前端。参考实现：`www`（多页门户）、
+> `markdown-editor`（PWA 最完整）。两者与本文件冲突时以本文件为准，并回头把代码对齐。
+>
+> 本文件取代此前的 `webapp-baseline.md`（同一份东西，改名成"规范"并补了编号与执行器）。
+
+## 怎么用（三种场景，同一套规则）
+
+| 场景 | 做什么 |
+|---|---|
+| 检查现有站 | `node tools/webapp-audit.mjs`（只读、不发布）；`--strict` 时 P0 失败即非零退出，可进 CI |
+| 新站 / 新页面接入 | 按 §7 清单做，然后 `--site <名字> --strict` 全绿才算完成 |
+| 优化参考 | 先看 §8「症状 → 规则」，别凭直觉改 |
+
+审计分三种判定：**PASS**（自动验过）、**FAIL**（自动验过且不符）、**SKIP**（§9 登记的例外）。
+**`--strict` 只对 P0 的 FAIL 报错**，P1/P2 报出来但不挡人。
+
+编号按主题分段（`01-09` 首屏、`11-19` 缓存、`21-25` SW、`31-32` 压缩、`41-44` 换版、
+`50-53` 门禁），段内留的空号是有意保留的：加规则往空号里插，**已有编号不重排**，
+否则提交信息里的 `WEB-17` 会指向别的东西。
+
+## 0. 三条原则
+
+1. **首屏不靠 JS 才有内容**：HTML 里就该有字，JS 只做交互（`WEB-01`）。
+2. **同名资源永不改内容**：改了就必须换 URL（`?v=<build-id>`），否则缓存一直给旧字节（`WEB-12`）。
+3. **页面自证版本**：每个页面都能说出自己是哪次构建，发布后 60 秒内能自动换到新版（`WEB-41`）。
+
+## 1. 首屏与结构
+
+| 编号 | 级别 | 规则 | 怎么验 |
+|---|---|---|---|
+| WEB-01 | P0 | 列表 / 卡片 / 目录在**构建期**写进 HTML，不 `fetch(json)` 后拼 DOM | MANUAL：`curl -s $APP/ \| grep -c 'class="card"'` 有内容；或禁用 JS 打开 |
+| WEB-02 | P1 | 关键路径 = 1 HTML + 1 CSS + ≤2 JS（业务 + PWA 注册） | 自动：数 `<link rel=stylesheet>` 与同源 `<script src>` |
+| WEB-03 | P1 | 明暗主题在 `<head>` 内联同步脚本读 `localStorage`，防闪白 | MANUAL：看首屏有无主题闪烁（或 grep `localStorage` 在 head 内联） |
+| WEB-04 | P2 | 非首屏图 `loading="lazy"` + 写死 `width`/`height`（防 CLS） | 自动：统计缺 `width`/`height` 的 `<img>` |
+
+**例外（必须遵守，不是豁免）**：依赖用户本机数据的内容（如 `netdisk` 的自有文件列表）构建期拿不到，
+判据换成「静态骨架 + 一句使用前提说明 + 离线页」三条。这类站点属
+[`ops/decisions/0004`](../../ops/decisions/0004-static-apps-shell-managed-plugins.md)
+的「纯静态站点 + XShell 托管插件提供能力」，**不要为了首屏有内容去加后端或反代 `/api`**。
+
+## 2. 缓存与版本（四层，必须成对）
+
+| 编号 | 级别 | 规则 | 怎么验 |
+|---|---|---|---|
+| WEB-11 | P0 | HTML 显式协商缓存：`max-age=0, stale-while-revalidate=86400`（秒开优先）或 `no-cache` | 自动：响应头含其一；`max-age` 不得大于 0 |
+| WEB-12 | P0 | 页面引用的本地资源带 `?v=<build-id>`，且 `public, max-age=31536000, immutable` | 自动：取第一个带 `?v=` 的 css/js，验 200 + immutable |
+| WEB-13 | P0 | `/build.json` = `no-store` + `application/json` | 自动 |
+| WEB-14 | P0 | `/sw.js` = `no-cache` + `Service-Worker-Allowed: /` | 自动（无 SW 的站点跳过，见 §9 例外登记） |
+| WEB-15 | P1 | 无版本号资源仍有 7 天兜底（`max-age=604800`） | 自动：剥掉 `?v=` 再请求一次 |
+| WEB-16 | P0 | 所有响应带 `X-Content-Type-Options: nosniff` + `Referrer-Policy` | 自动：抽查 HTML / build.json / 资源三类 |
+| WEB-17 | P1 | 错误响应（404）也必须带显式 `Cache-Control`，不能裸奔 | 自动：请求不存在路径，看有没有该头 |
+| WEB-18 | P1 | `manifest.webmanifest` = `no-cache` + `application/manifest+json` | 自动 |
+| WEB-19 | P1 | HTML 里**所有**本地资源都带 `?v=`，不只 css/js（favicon、apple-touch-icon、卡片图标、截图） | 自动：扫 `src`/`href` 全量，列出缺版本号的 |
+| WEB-50 | P2 | `manifest.webmanifest` 的 `icons[].src` / `screenshots[].src` 也带 `?v=`（否则已装桌面的图标最多旧 7 天） | 自动：解析 manifest JSON |
+
+两条硬规矩：
+
+- **`add_header` 一旦在某 `location` 出现，server 级整体不继承**：每个带 `add_header` 的 location 都要
+  重复安全头（否则那类响应静默丢头）；**错误响应（404/410）要加 `always`**，否则 nginx 会跳过
+  （`WEB-17` 就是这么漏的）。
+- **带 `?v=` 的 URL 必须真的可达**：改缓存键不等于改内容，`?v=` 资源 404 = 页面没样式。发布后要测。
+
+## 3. Service Worker
+
+| 编号 | 级别 | 规则 | 怎么验 |
+|---|---|---|---|
+| WEB-21 | P0 | `sw.js` 在站点根（作用域 `/`），首行附近有 `const VERSION = "...";` 独立一行 | 自动：200 + grep 该行 |
+| WEB-22 | P0 | 缓存名含 build-id，`activate` 删同前缀旧缓存 | 自动（启发式 grep `CACHE` 名引用 `VERSION`）+ MANUAL 看 activate |
+| WEB-23 | P0 | **不拦** `/build.json` 与 `/sw.js`（否则换版机制自己失效） | 自动：grep 两处早退 |
+| WEB-24 | P0 | 导航 = 缓存优先 + 后台换新（首次打开才等网络，上限 ~4s）；**不要网络优先** | MANUAL：读 `handleNavigate` |
+| WEB-25 | P1 | 离线兜底要有给人看的页面（不是浏览器错误页） | 自动（grep `offline`）+ MANUAL 断网刷新 |
+
+要点：静态资源带 `?v=` 用纯缓存优先（同版本字节不变，回源只能 304）；预缓存只放"壳"，
+用 `cache: "no-cache"` 做条件请求，**单个文件失败不阻断安装**；新 worker 接管由页面监听
+`controllerchange` 刷新，**首次安装不要刷**（会白闪）。
+
+## 4. 换版（build-id）
+
+**三处必须一致**（缺一不可，`WEB-41`）：
+
+| 位置 | 谁写 |
+|---|---|
+| `<meta name="build-id" content="<id>">` | 发布流水线注入 |
+| `sw.js` 的 `const VERSION = "<id>";`（行首、单独一行） | 发布流水线 sed |
+| `/build.json` 的 `buildId` | 发布流水线生成 |
+
+`/build.json` 字段固定为 `buildId / commit(40 位) / commitShort(7 位) / builtAt(UTC) / repo`，
+**全站一套**（`WEB-44`）。旧的 `/.build-info` 端点已废弃，任何站点出现它都算失败（`WEB-43`）。
+
+页面侧：`assets/pwa.js` 每 60s + 回到前台 + bfcache 恢复时取 `/build.json` 比对 meta，
+不一致就刷新，用 `localStorage` 保证「每个 build 只自动刷一次」。**有未保存状态的应用必须先落盘再刷**
+（参考 `markdown-editor` 的 `reloadSafely`）。
+
+## 5. 压缩
+
+| 编号 | 级别 | 规则 | 怎么验 |
+|---|---|---|---|
+| WEB-31 | P0 | 文本资源 gzip 静态命中（部署时 `gzip -9`，运行时只做 `gzip_static`） | 自动：256B~1KB 探针带 `Accept-Encoding: gzip` |
+| WEB-32 | P0 | 同上，brotli 静态命中（`brotli -11`） | 自动：同一探针带 `Accept-Encoding: br` |
+
+两条容易搞错：
+
+- **探针必须 256B~1KB**：大于 1KB 时 nginx 的 `gzip_min_length 1024` 会自己压，看到 `Content-Encoding`
+  分不清「静态命中」还是「运行时压缩」；小于 256B 不生成 `.gz`。执行器按这个窗口自动挑（`pick_probe` 同理）。
+- **部署机缺 brotli CLI 必须直接失败**，否则静默退化成只有 gzip（真发生过，瞒了很久）。
+
+## 6. 发布门禁（不是 HTTP 能查的，属仓库/流水线）
+
+| 编号 | 级别 | 规则 | 落点 |
+|---|---|---|---|
+| WEB-51 | P0 | 发布前：`node --check` 全部 JS（含 `sw.js`）、manifest/JSON 合法、SW 预缓存清单文件存在、生成物与源一致 | 各站 pipeline 第 2 步 |
+| WEB-52 | P0 | 发布后：统一调 `assert_static_delivery`（版本自证 + 缓存头 + gzip/br 双命中），不各写一份 curl | `webhook/projects/<站>.sh` 末步 |
+| WEB-53 | P0 | **改 nginx 缓存头必须同一次改断言**（反方向也一样） | `ops/servers/hk/nginx/` ↔ `webhook/projects/lib/common.sh` |
+
+## 7. 新站接入清单
+
+```bash
+# 1) 复制一个参考站（www 的 sitemap/manifest/SW 结构，或 markdown-editor 的 PWA 全套）
+# 2) 强制自查：P0 必须全绿
+node tools/webapp-audit.mjs --site <名字> --strict
+```
+
+外加两项人工（自动化替不了）：**断网刷新**能打开上次页面或离线页；**禁用 JS** 打开仍能看到主要内容。
+
+## 8. 症状 → 规则（优化参考）
+
+| 症状 | 先看 | 常见原因 |
+|---|---|---|
+| 改了样式，用户说没变 | WEB-12 / WEB-19 | 资源没带 `?v=`，或带了但 nginx 没走 `immutable` 分支 |
+| 发布后要手动 F5 才生效 | WEB-41 / WEB-23 | meta 没注入、SW 拦了 build.json、三处版本不一致 |
+| 首屏空白一下才出内容 | WEB-01 | 内容靠 `fetch` 渲染；改成构建期生成 |
+| 打开要等、白屏久 | WEB-11 | HTML 没有显式缓存策略（启发式缓存最坏：又慢又旧）；或首屏资源过多（WEB-02） |
+| 桌面图标/分享缩略图不更新 | WEB-19 / WEB-50 | HTML 里的 link 版本化了，但 manifest / og:image 还是裸 URL |
+| 断网打开是浏览器错误页 | WEB-25 | 没有离线兜底或没有预缓存壳 |
+| 流量异常、首包没压缩 | WEB-31 / WEB-32 | 部署机缺 brotli、或 `precompress` 被跳过 |
+| 404 之后一直 404（部署完还进不去） | WEB-17 | 错误响应没显式缓存头，被浏览器/中间层缓存住 |
+| 新页面永远不换版 | WEB-41 | 新页面漏了 `pwa.js` 或 `<meta build-id>` |
+
+## 9. 例外登记（机器可读，执行器直接读这一段）
+
+```audit-exceptions
+no-sw: xshell-web plugins
+no-offline: xshell-test
+```
+
+- `no-sw`：**产品决定不装进桌面**（XShell 产品页 / 插件目录），`WEB-14/21/22/23/24/25`
+  一律判 SKIP，其余规则照查。
+- `no-offline`：`xshell-test` 是验收夹具，断网场景由壳侧测试覆盖，站点本身不做离线兜底
+  （`WEB-25` SKIP，SW 其余规则照查）。
+
+要改变主意 → 按 §3 补齐后从对应行删掉，别用"暂时"绕过去。
+
+## 10. 现状与已知缺口
+
+**现状以执行器输出为准，不要手抄表格**（手抄的表一天就过期）：
+
+```bash
+node tools/webapp-audit.mjs            # 全部站点：PASS / FAIL / SKIP 矩阵 + 不符合项
+node tools/webapp-audit.mjs --strict   # P0 有 FAIL 就非零退出（可进 CI）
+```
+
+最后核对（2026-12-03 收工后）：**8 个站点 P0 全绿**，剩 6 项 P2，都是已知、有主的：
+
+| 缺口 | 规则 | 影响 | 补法 |
+|---|---|---|---|
+| `manifest.webmanifest` 的图标未版本化（5 站） | WEB-50 | 改图标后**已装桌面**的图标最多旧 7 天（新装无影响） | 注入器支持 `.webmanifest` 占位符替换，跨全站一次做 |
+| `markdown-editor` 首屏 10 个阻塞 CSS | WEB-02 | 首屏多几个往返（HTTP/2 下影响小） | 部署时把 `vendor/xui/css/*` 合并成一个；别改运行时 |
+| `www` 的 `sitemap.xml` `lastmod` 写死、新 app 不进 sitemap | — | 收录信号失真 | `gen-app-pages.py` 生成 + 发布第 2 步门禁 |
+| `www.sh` 第 5 步自校验路径写死四条 | WEB-52 | 新 app 的详情页可达性没人验 | 从 `catalog.json` 生成路径列表 |
+| 页面是否带 `pwa.js` / `meta` 只靠人记 | WEB-41 | 新页面静默不换版 | 并进发布第 2 步门禁 |
+
+> 2026-12-03 当天已经修掉的三项（留作教训，不再计入）：错误响应缺 `Cache-Control`（`WEB-17`，
+> nginx 少 `always`）、ui 的 `/sw.js` 吃了 7 天缓存（`WEB-14`）、ui 的版本常量写法与全站不一致（`WEB-21`）。
+> 这三条都是**审计器先报出来的**，不是靠人看出来的。
+
+## 11. 变更流程与踩坑
+
+1. 改规则 → 先改本文件（编号不重用，废弃就标「已废弃」并写替代编号）。
+2. 改 nginx 缓存头 → 同一次改 `assert_static_delivery`（`WEB-53`），否则下次发布必红。
+3. 规则要能被执行：能 HTTP 判定的进 `tools/webapp-audit.mjs`；不能的写 MANUAL 做法，
+   不要写成"请大家注意"。
+4. 审计结果贴进提交信息或 PR 时，直接写编号：`WEB-17 FAIL`。
+5. **别用 `curl … | grep -q` 做断言**（`WEB-52`）：发布脚本都是 `set -o pipefail`，
+   `grep -q` 命中后立刻退出，curl 再写就被 SIGPIPE（141），整条管道判失败。
+   症状是「线上明明有这行，自校验说没有」，且**页面越大越容易中**。
+   用 `lib/common.sh` 的 `fetch_matches <url> <字面串>`（取回后 `case` 匹配，带 3 次重试）。
+6. **版本常量必须「行首、独立一行、行尾就结束」**：`const VERSION = "<id>";`
+   注入器按整行 sed、审计器按整行 grep，**同一行后面加注释就会双双失效**（缓存名换不掉、
+   线上版本读不出来）。
+7. 断言失败时先看**是不是断言本身错了**：2026-12-03 一天里的「发布失败」有两次是断言误判
+   （管道 SIGPIPE、build.json 传了 7 位 sha）。报错信息要带「实际看到的值」，否则下一个人只能猜。
