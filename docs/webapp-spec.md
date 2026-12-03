@@ -141,6 +141,7 @@
 | WEB-51 | P0 | 发布前：`node --check` 全部 JS（含 `sw.js`）、manifest/JSON 合法、SW 预缓存清单文件存在、生成物与源一致 | 各站 pipeline 第 2 步 |
 | WEB-52 | P0 | 发布后：统一调 `assert_static_delivery`（版本自证 + 缓存头 + gzip/br 双命中），不各写一份 curl | `webhook/projects/<站>.sh` 末步 |
 | WEB-53 | P0 | **改 nginx 缓存头必须同一次改断言**（反方向也一样） | `ops/servers/hk/nginx/` ↔ `webhook/projects/lib/common.sh` |
+| WEB-54 | P1 | 动作按钮只用四个动词（安装 / 打开 / 详情 / 源码），等级与顺序固定：`安装` = primary 且每屏唯一，其余一律 ghost；`源码` 只上详情页；新标签外链带 ↗；按钮字不加对象名 | 根仓 `tools/button-check.mjs`（读 www / plugins 的 HTML，进 pre-commit）；约定细则见 [CONTRIBUTING「动作按钮」](../CONTRIBUTING.md) |
 
 ## 7. 新站接入清单
 
@@ -273,3 +274,7 @@ FCP / LCP / CLS / 长任务，每次加载给资源加 cache-buster 保证是冷
      那有「静默改坏 SW」的风险，本次不做，留作已知成本。
    - 结论：**JS 合并必须逐站验证（本地起服务看首页 + 线上截图），并且把边界写进流水线并说明原因**；
      验证不了的站点就别合（`netdisk` 登录后行为要连后端，因而只合了 CSS）。
+9. **按钮「看起来像」不算统一**（`WEB-54`）：等级和顺序靠静态门禁守，不靠人眼。两个已踩的坑——
+   `<button>` 不继承页面字体（UA 给 Arial + `line-height:normal`，同一个 `.btn` 在 `<a>`/`<button>`
+   上字宽差 ~1.3px），以及浅色主题下 ghost 的 2% 填充会读成「实心还是描边看邻居」——
+   做法与改法见 [CONTRIBUTING「动作按钮」](../CONTRIBUTING.md)。
