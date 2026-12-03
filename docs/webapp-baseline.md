@@ -122,26 +122,27 @@ curl -sSI -H 'Accept-Encoding: gzip' "$APP/manifest.webmanifest" | grep -i conte
 
 ## 8. 现状快照（2026-12-03，命令为准）
 
-| 站点 | SW | meta build-id | 首页资源带 `?v=` | 版本探针 | HTML 秒开（SWR） | gzip | br |
+| 站点 | SW | meta build-id | 资源带 `?v=` | 版本探针 | HTML 秒开（SWR） | gzip | br |
 |---|---|---|---|---|---|---|---|
 | www | ✅ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
-| xshell-test | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ✅ |
-| markdown-editor | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ❌ |
-| music-player | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ✅ |
-| netdisk | ✅ | ✅ | ❌ | `build.json` | ✅ | ✅ | ❌ |
-| ui | ✅ | ❌ | ✅ | `.build-info`（非 build.json） | ✅ | ✅ | ❌ |
-| xshell（产品页） | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| plugins | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
+| xshell-test | ✅ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
+| markdown-editor | ✅ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
+| music-player | ✅ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
+| netdisk | ✅ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
+| ui | ✅ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
+| xshell（产品页） | ❌ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
+| plugins | ❌ | ✅ | ✅ | `build.json` | ✅ | ✅ | ✅ |
 
-结论（按优先级）：
+结论：
 
-1. **br 缺的不是配置，是发布**：`brotli` CLI 已在 mf01，`precompress.py` 每次发布都会生成 `.br`，
-   重发一次即可。上线后按 §5.3 用 probe 验，别再靠"配置写了"。
-2. **`?v=` 只有 www 接了**。其它站点的 CSS/JS 仍是 7 天缓存 + 无版本号：SW 缓存名换了以后，
-   新 worker 的 `fetch()` 仍可能命中浏览器 HTTP 缓存里的旧字节。改样式/脚本的站点优先补这一条。
-3. **ui 的版本探针是 `.build-info`**（`{commit,builtAt,build}`），不是 `build.json`；
-   如果要统一，改探针或换名字都行，但别两套并存。
-4. **xshell 产品页 / plugins 目录页**要不要 PWA（SW + build-id）是产品决定；
-   要"装进桌面"就按 §3 补，不做就接受"无离线、无自动换版"。
-5. **依赖插件的站点**（`netdisk` 等）对照本表前先读 §1 的例外：它们"首屏无内容"不是缺陷，
+1. **除两个"不装进桌面"的站点外，八项全绿**（2026-12-03 用 `curl -I` + 页面 meta 逐站核过）：
+   `?v=` 由发布注入器统一补（`markdown-editor` 用自己的 `inject-build-id.mjs`，行为一致），
+   版本探针全是 `build.json` + 同一套字段，br 全站命中。
+2. **只剩一个产品决定**：`xshell` 产品页 / `plugins` 目录页要不要 Service Worker（离线 + 换版）。
+   要"装进桌面"就按 §3 补；不做就接受"无离线、无 SW 缓存"，其余七列它们已经是 ✅。
+3. **验收别手写 curl**：发布流水线统一调 `webhook/projects/lib/common.sh` 的
+   `assert_static_delivery`（版本自证 + 缓存头 + gzip/br 双命中），探针由 `pick_probe`
+   在 256B~1KB 里自动挑。**改 nginx 的缓存头必须同时改这条断言**，反过来也一样——
+   2026-12-03 就有半天时间是「nginx 已换策略、断言还要求旧策略」，那种窗口里任何一次发布都会红。
+4. **依赖插件的站点**（`netdisk` 等）对照本表前先读 §1 的例外：它们"首屏无内容"不是缺陷，
    判据换成「静态骨架 + 使用前提说明 + 离线页」三条；拿门户站的标准去要求它们会推错方向。
