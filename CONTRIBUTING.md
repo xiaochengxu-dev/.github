@@ -72,6 +72,12 @@ node tools/webapp-audit.mjs --strict   # P0 有 FAIL 就非零退出（可进 CI
 
 执行器：根仓 `node tools/button-check.mjs`（读 www / plugins 的 HTML，不需要公网，已接进根仓 pre-commit）。
 
+### 术语（插件 / 共享插件 / 专有插件 / 插件包）
+
+站点与应用的文案只用这一套名字；旧的「本机服务 / 应用扩展 / 本机扩展 / 本地扩展 / 插件市场」由
+根仓 `node tools/terms-check.mjs` 扫描（`--quiet` 已接进 pre-commit），词汇表见
+`xshell/docs/插件开发指南.md`「词汇（先读这一节）」。确需引用旧名就在该行（或整份文件）写 `terms-ok`。
+
 改 `.btn` 之前先看这两个踩过的坑：
 
 1. **`<button>` 不继承页面字体**：UA 默认 `Arial` + `line-height:normal`，同一个 `.btn` 在 `<a>` 与
