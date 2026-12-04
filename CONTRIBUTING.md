@@ -18,6 +18,7 @@
 | `www` | `python tools/gen-app-pages.py`（改了 `catalog.json` 必须重跑并提交生成结果）、`node --check assets/*.js sw.js`（发布流水线第 2 步也跑） |
 | `ops` | 没有本地门禁。改 `servers/hk/nginx/` 后**必须回填 `inventory/nginx.md` 的 sha256 与体积**——流水线第 2 步拿它比对快照，对不上直接失败；push 即下发（`projects/ops.sh`，失败自动回滚） |
 | `webhook` | `python tests/selftest.py` |
+| **跨仓：图标**（四个应用 / 小程标 / 壳标） | 根仓 `node tools/icon-check.mjs`（几何 / 配色 / 居中 / maskable / 跨仓同一字节）；口径与阈值见 [`docs/icon-spec.md`](docs/icon-spec.md) |
 
 端到端门禁不进 CI，但**动同步引擎 / 交互流程时必须本地跑过**：`markdown-editor` 的 `npm run test:e2e`、`npm run test:stories`、`npm run test:sync`（需本机 Chrome + `npm i --no-save puppeteer-core`）。
 
